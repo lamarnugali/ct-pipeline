@@ -1,0 +1,122 @@
+erDiagram
+    DOMAINS ||--o{ CERTIFICATES : "has"
+    ISSUERS ||--o{ CERTIFICATES : "issues"
+    DOMAINS ||--o{ HOSTNAMES : "contains"
+    CERTIFICATES ||--o{ CERTIFICATE_HOSTNAMES : "covers"
+    HOSTNAMES ||--o{ CERTIFICATE_HOSTNAMES : "listed in"
+    HOSTNAMES ||--o{ DNS_RECORDS : "resolves to"
+    ASNS |o--o{ DNS_RECORDS : "announces"
+    CT_LOGS ||--o{ CT_LOG_SNAPSHOTS : "publishes"
+    DOMAINS ||--o{ DOMAIN_DAILY_STATS : "summarised by"
+    INGESTION_RUNS ||--o{ RAW_PAYLOADS : "stores"
+    INGESTION_RUNS ||--o{ DATA_QUALITY_ISSUES : "logs"
+    INGESTION_RUNS |o--o{ CERTIFICATES : "first/last seen"
+    INGESTION_RUNS |o--o{ CT_LOG_SNAPSHOTS : "captured by"
+
+    DOMAINS {
+        int domain_id PK
+        text domain_name UK
+        text organization
+        char country_code
+        text country_name
+        text sector
+        bool is_active
+        timestamptz last_ingested_at
+    }
+    ISSUERS {
+        int issuer_id PK
+        int crtsh_ca_id UK
+        text issuer_dn
+        text issuer_org
+        text issuer_cn
+        text ca_family
+    }
+    CERTIFICATES {
+        bigint cert_id PK
+        int domain_id FK
+        int issuer_id FK
+        text serial_number "UK with issuer_id"
+        text common_name
+        timestamptz not_before
+        timestamptz not_after
+        timestamptz entry_timestamp
+        int validity_days "generated"
+        int san_count
+        bool has_wildcard
+        bigint first_seen_run FK
+        bigint last_seen_run FK
+    }
+    HOSTNAMES {
+        int hostname_id PK
+        int domain_id FK
+        text hostname UK
+        bool is_wildcard
+        smallint label_depth
+        timestamptz first_seen_at
+        timestamptz last_resolved_at
+    }
+    CERTIFICATE_HOSTNAMES {
+        bigint cert_id PK,FK
+        int hostname_id PK,FK
+    }
+    DNS_RECORDS {
+        bigint dns_id PK
+        int hostname_id FK
+        inet ip_address
+        smallint ip_version
+        cidr prefix
+        int asn FK
+        char ip_country
+    }
+    ASNS {
+        int asn PK
+        text holder
+        char country_code
+    }
+    CT_LOGS {
+        text log_id PK
+        text operator
+        text description
+        text url
+        text state
+    }
+    CT_LOG_SNAPSHOTS {
+        bigint snapshot_id PK
+        text log_id FK
+        bigint run_id FK
+        bigint tree_size
+        timestamptz sth_timestamp
+    }
+    DOMAIN_DAILY_STATS {
+        int domain_id PK,FK
+        date stat_date PK
+        int total_certs
+        int active_certs
+        int expiring_next_30d
+        int distinct_hostnames
+        text top_ca_family
+    }
+    INGESTION_RUNS {
+        bigint run_id PK
+        text source
+        text status
+        timestamptz started_at
+        int records_fetched
+        int records_inserted
+        int records_rejected
+    }
+    RAW_PAYLOADS {
+        bigint raw_id PK
+        bigint run_id FK
+        text source
+        text request_key
+        jsonb payload
+    }
+    DATA_QUALITY_ISSUES {
+        bigint issue_id PK
+        bigint run_id FK
+        text check_name
+        text severity
+        int affected_rows
+        jsonb sample
+    }
