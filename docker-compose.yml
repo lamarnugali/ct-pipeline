@@ -1,0 +1,61 @@
+name: ct-pipeline
+
+services:
+  # ------------------------------------------------------------------ storage
+  postgres:
+    image: postgres:16-alpine
+    container_name: ct-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PGDATABASE:-ctdb}
+      POSTGRES_USER: ${PGUSER:-ct_admin}
+      POSTGRES_PASSWORD: ${PGPASSWORD:-ct_admin}
+      TZ: UTC
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro     # schema + seed + views on first start
+    ports:
+      - "5433:5432"     # host 5433 to avoid clashing with other local Postgres
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PGUSER:-ct_admin} -d ${PGDATABASE:-ctdb}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  # --------------------------------------------- ingestion + transformation
+  collector:
+    build: ./collector
+    container_name: ct-collector
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: .env
+    environment:
+      PGHOST: postgres
+      PGPORT: 5432
+
+  # ---------------------------------------------------------------- serving
+  grafana:
+    image: grafana/grafana-oss:11.4.0
+    container_name: ct-grafana
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/ct_dashboard.json
+      GF_USERS_DEFAULT_THEME: dark
+      PGDATABASE: ${PGDATABASE:-ctdb}
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:
+  grafana-data:
