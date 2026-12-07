@@ -1,0 +1,29 @@
+flowchart LR
+    subgraph SRC["① Data generation (public sources)"]
+        A1["crt.sh<br/>JSON API + read-only Postgres"]
+        A2["RIPEstat Data API<br/>dns-chain · prefix-overview · geo"]
+        A3["Google CT log list<br/>+ get-sth (RFC 6962)"]
+    end
+    subgraph COL["② Ingestion — Docker: ct-collector (Python, APScheduler)"]
+        B1["Extract<br/>retries · back-off · rate limits"]
+        B2["Bronze<br/>raw_payloads (JSONB)"]
+        B3["Transform<br/>flatten · clean · dedupe · normalise"]
+        B4["Validate<br/>Pandera contracts → quarantine"]
+        B5["Load<br/>COPY → staging → idempotent UPSERT"]
+    end
+    subgraph DB["③ Storage — Docker: PostgreSQL 16 (schema ct)"]
+        C1["Core tables<br/>domains · issuers · certificates<br/>hostnames · dns_records · ct_logs"]
+        C2["Gold<br/>domain_daily_stats · views"]
+        C3["Control<br/>ingestion_runs · data_quality_issues"]
+    end
+    subgraph SRV["④ Serving — Docker: Grafana OSS"]
+        D1["Live dashboard<br/>filters: country · sector · domain · CA · time"]
+    end
+    A1 -- "every 60 min" --> B1
+    A2 -- "every 60 min" --> B1
+    A3 -- "every 15 min" --> B1
+    B1 --> B2 --> B3 --> B4 --> B5 --> C1 --> C2
+    B4 -. "rejected rows" .-> C3
+    C1 --> D1
+    C2 --> D1
+    C3 --> D1
