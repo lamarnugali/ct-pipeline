@@ -1,0 +1,18 @@
+apiVersion: 1
+datasources:
+  - name: CT-PostgreSQL
+    uid: ctpg
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: postgres:5432
+    user: grafana_reader            # read-only role created in 03_views_functions.sql
+    isDefault: true
+    jsonData:
+      database: ctdb
+      sslmode: disable
+      postgresVersion: 1600
+      timescaledb: false
+      maxOpenConns: 10
+    secureJsonData:
+      password: grafana_reader
+    editable: false
